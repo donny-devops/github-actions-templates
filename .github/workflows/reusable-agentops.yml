@@ -37,7 +37,7 @@ jobs:
       docker: ${{ steps.detect.outputs.docker }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - id: detect
         shell: bash
         run: |
@@ -50,10 +50,12 @@ jobs:
           find . -maxdepth 4 -name package.json -print -quit | grep -q . && has_node=true || true
           find . -maxdepth 6 -name '*.tf' -print -quit | grep -q . && has_terraform=true || true
           find . -maxdepth 5 \( -name Dockerfile -o -name docker-compose.yml -o -name docker-compose.yaml -o -name compose.yml -o -name compose.yaml \) -print -quit | grep -q . && has_docker=true || true
-          echo "python=${has_python}" >> "$GITHUB_OUTPUT"
-          echo "node=${has_node}" >> "$GITHUB_OUTPUT"
-          echo "terraform=${has_terraform}" >> "$GITHUB_OUTPUT"
-          echo "docker=${has_docker}" >> "$GITHUB_OUTPUT"
+          {
+            echo "python=${has_python}"
+            echo "node=${has_node}"
+            echo "terraform=${has_terraform}"
+            echo "docker=${has_docker}"
+          } >> "$GITHUB_OUTPUT"
 
   secrets:
     name: Secret scan
@@ -62,11 +64,11 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout full history
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
       - name: Gitleaks scan
-        uses: gitleaks/gitleaks-action@v2
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2
         env:
           GITHUB_TOKEN: ${{ github.token }}
 
@@ -76,7 +78,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Review dependency changes
         uses: actions/dependency-review-action@v4
         with:
@@ -90,9 +92,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: ${{ inputs.python-version }}
           cache: pip
@@ -127,7 +129,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
@@ -153,7 +155,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Set up Terraform
         uses: hashicorp/setup-terraform@v3
       - name: Terraform format check
@@ -187,10 +189,10 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Set up Python
         if: needs.detect.outputs.python == 'true'
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: ${{ inputs.python-version }}
       - name: Python distribution metadata check
@@ -224,7 +226,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Validate Compose files
         shell: bash
         run: |
@@ -240,12 +242,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Write status summary
+        env:
+          REPO: ${{ github.repository }}
+          REF: ${{ github.ref }}
+          PY_DETECTED: ${{ needs.detect.outputs.python }}
+          NODE_DETECTED: ${{ needs.detect.outputs.node }}
+          TF_DETECTED: ${{ needs.detect.outputs.terraform }}
+          DOCKER_DETECTED: ${{ needs.detect.outputs.docker }}
         run: |
-          echo '## AgentOps Fleet Gate' >> "$GITHUB_STEP_SUMMARY"
-          echo '' >> "$GITHUB_STEP_SUMMARY"
-          echo '- Repository: `${{ github.repository }}`' >> "$GITHUB_STEP_SUMMARY"
-          echo '- Ref: `${{ github.ref }}`' >> "$GITHUB_STEP_SUMMARY"
-          echo '- Python detected: `${{ needs.detect.outputs.python }}`' >> "$GITHUB_STEP_SUMMARY"
-          echo '- Node detected: `${{ needs.detect.outputs.node }}`' >> "$GITHUB_STEP_SUMMARY"
-          echo '- Terraform detected: `${{ needs.detect.outputs.terraform }}`' >> "$GITHUB_STEP_SUMMARY"
-          echo '- Docker detected: `${{ needs.detect.outputs.docker }}`' >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo '## AgentOps Fleet Gate'
+            echo ''
+            echo "- Repository: \`$REPO\`"
+            echo "- Ref: \`$REF\`"
+            echo "- Python detected: \`$PY_DETECTED\`"
+            echo "- Node detected: \`$NODE_DETECTED\`"
+            echo "- Terraform detected: \`$TF_DETECTED\`"
+            echo "- Docker detected: \`$DOCKER_DETECTED\`"
+          } >> "$GITHUB_STEP_SUMMARY"
