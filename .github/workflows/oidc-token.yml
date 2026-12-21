@@ -1,0 +1,46 @@
+name: OIDC Token Claims
+
+on:
+  workflow_dispatch:
+    inputs:
+      audience:
+        description: Audience to request (aud claim)
+        required: false
+        default: sts.amazonaws.com
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  oidc:
+    name: Request OIDC token and print claims
+    runs-on: ubuntu-latest
+    steps:
+      - name: Request OIDC JWT from token.actions.githubusercontent.com
+        env:
+          AUDIENCE: ${{ inputs.audience || 'sts.amazonaws.com' }}
+        run: |
+          set -euo pipefail
+          echo "Issuer: https://token.actions.githubusercontent.com"
+          echo "Requesting audience: ${AUDIENCE}"
+
+          TOKEN_JSON=$(curl -sSf \
+            -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+            -H "Accept: application/json; api-version=2.0" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=${AUDIENCE}")
+
+          ID_TOKEN=$(echo "${TOKEN_JSON}" | jq -r '.value')
+          if [ -z "${ID_TOKEN}" ] || [ "${ID_TOKEN}" = "null" ]; then
+            echo "Failed to obtain OIDC token"
+            echo "${TOKEN_JSON}"
+            exit 1
+          fi
+
+          # Mask the raw JWT so it is not leaked in logs
+          echo "::add-mask::${ID_TOKEN}"
+          echo "Token length: ${#ID_TOKEN}"
+
+          echo "## OIDC claims"
+          echo "${ID_TOKEN}" | awk -F. '{print $2}' | base64 -d 2>/dev/null | jq .
