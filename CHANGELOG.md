@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `reusable-agentops.yml`: workflow-level permissions reduced to `contents: read` (secret-scan job requests `pull-requests: read`); summary step reads values from `env` instead of expanding `${{ }}` into the script; `persist-credentials: false` on checkouts. Inputs and outputs are unchanged.
 - `release-changelog-automation.yml`: `tag_name` input is read through `env` and validated; release tag is passed to `github-script` via `env`.
 - `stale-issue-closer.yml`, `docker-build-push.yml`: expressions moved from `run:` scripts into `env`.
+- `release-changelog-automation.yml`, `docker-build-push.yml`: `persist-credentials: false` on checkout.
 
 ### Fixed
 - CI: actionlint (shellcheck SC2129/SC2016) failures in `reusable-agentops.yml`; actionlint download is now checksum-verified.

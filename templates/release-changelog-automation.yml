@@ -52,6 +52,8 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          # Later steps use the API token, not git, so don't leave it in .git/config.
+          persist-credentials: false
 
       - name: Resolve Version Tag
         id: version_info
