@@ -55,11 +55,18 @@ jobs:
 
       - name: Resolve Version Tag
         id: version_info
+        env:
+          # Read via env so the input is never expanded into the script itself.
+          INPUT_TAG: ${{ github.event.inputs.tag_name }}
         run: |
-          if [ -n "${{ github.event.inputs.tag_name }}" ]; then
-            TAG="${{ github.event.inputs.tag_name }}"
+          if [ -n "${INPUT_TAG}" ]; then
+            TAG="${INPUT_TAG}"
           else
             TAG="${GITHUB_REF_NAME}"
+          fi
+          if ! [[ "${TAG}" =~ ^[A-Za-z0-9._/-]+$ ]]; then
+            echo "::error::Invalid tag name: only letters, digits, '.', '_', '-', '/' are allowed."
+            exit 1
           fi
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "Targeting release tag: ${TAG}"
@@ -67,9 +74,11 @@ jobs:
       - name: Generate Release Notes
         id: release_notes
         uses: actions/github-script@v7
+        env:
+          RELEASE_TAG: ${{ steps.version_info.outputs.tag }}
         with:
           script: |
-            const tag = '${{ steps.version_info.outputs.tag }}';
+            const tag = process.env.RELEASE_TAG;
             const { data: releaseNotes } = await github.rest.repos.generateReleaseNotes({
               owner: context.repo.owner,
               repo: context.repo.repo,
