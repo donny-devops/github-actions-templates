@@ -15,16 +15,16 @@ on:
   workflow_dispatch:
     inputs:
       audience:
-        description: Audience (aud claim). Examples below.
+        description: Audience (aud claim)
         required: false
         default: sts.amazonaws.com
         type: string
-      environment:
-        description: Optional GitHub Environment name. Changes sub to :environment:<name>
+      environment_name:
+        description: Optional GitHub Environment name (changes sub to :environment:<name>)
         required: false
         type: string
       subject_mode:
-        description: How the subject is formed (informational + used for docs)
+        description: Subject formation mode (informational)
         required: false
         default: ref
         type: choice
@@ -34,13 +34,12 @@ on:
           - tag
           - pull_request
 
-permissions: {}
+permissions: read-all
 
 jobs:
   oidc:
     name: Request OIDC token and print claims
     runs-on: ubuntu-latest
-    environment: ${{ inputs.environment || '' }}
     permissions:
       contents: read
       id-token: write
@@ -49,7 +48,7 @@ jobs:
         env:
           AUDIENCE: ${{ inputs.audience || 'sts.amazonaws.com' }}
           SUBJECT_MODE: ${{ inputs.subject_mode }}
-          GITHUB_ENV_NAME: ${{ inputs.environment }}
+          GITHUB_ENV_NAME: ${{ inputs.environment_name }}
         run: |
           set -euo pipefail
 
@@ -129,4 +128,10 @@ jobs:
 
 Always pin both aud and sub. Prefer repository_id / repository_owner_id
 in conditions when the cloud provider supports them (immutable).
+
+Subject formats:
+- ref:            repo:OWNER/REPO:ref:refs/heads/BRANCH
+- environment:    repo:OWNER/REPO:environment:ENV_NAME
+- tag:            repo:OWNER/REPO:ref:refs/tags/TAG
+- pull_request:   repo:OWNER/REPO:pull_request
 EOF
