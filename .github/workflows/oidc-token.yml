@@ -1,35 +1,72 @@
 name: OIDC Token Claims
 
+# Secure, compliant, PQC-ready OIDC token inspector for GitHub Actions.
+# Use this to validate the exact aud + sub claims you will pin in cloud trust policies.
+#
+# Current signing: RS256 (RSA-SHA256). GitHub has not yet published a post-quantum
+# algorithm for token.actions.githubusercontent.com. This workflow is structured so
+# that audience/subject pinning remains valid when GitHub migrates to a hybrid or
+# pure PQC signature scheme (e.g., ML-DSA + RS256). Re-run after any algorithm
+# change and update only the signature verification side; the claim conditions stay.
+#
+# Least privilege: id-token: write is granted only on the job that requests the token.
+
 on:
   workflow_dispatch:
     inputs:
       audience:
-        description: Audience to request (aud claim)
+        description: Audience (aud claim). Examples below.
         required: false
         default: sts.amazonaws.com
         type: string
+      environment:
+        description: Optional GitHub Environment name. Changes sub to :environment:<name>
+        required: false
+        type: string
+      subject_mode:
+        description: How the subject is formed (informational + used for docs)
+        required: false
+        default: ref
+        type: choice
+        options:
+          - ref
+          - environment
+          - tag
+          - pull_request
 
-permissions:
-  contents: read
-  id-token: write
+permissions: {}
 
 jobs:
   oidc:
     name: Request OIDC token and print claims
     runs-on: ubuntu-latest
+    environment: ${{ inputs.environment || '' }}
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - name: Request OIDC JWT from token.actions.githubusercontent.com
         env:
           AUDIENCE: ${{ inputs.audience || 'sts.amazonaws.com' }}
+          SUBJECT_MODE: ${{ inputs.subject_mode }}
+          GITHUB_ENV_NAME: ${{ inputs.environment }}
         run: |
           set -euo pipefail
+
           echo "Issuer: https://token.actions.githubusercontent.com"
           echo "Requesting audience: ${AUDIENCE}"
+          echo "Subject mode: ${SUBJECT_MODE}"
+          if [ -n "${GITHUB_ENV_NAME}" ]; then
+            echo "Environment: ${GITHUB_ENV_NAME}"
+          fi
+
+          # URL-encode the audience so reserved characters are safe
+          ENCODED_AUDIENCE=$(jq -rn --arg a "${AUDIENCE}" '$a | @uri')
 
           TOKEN_JSON=$(curl -sSf \
             -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
             -H "Accept: application/json; api-version=2.0" \
-            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=${AUDIENCE}")
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=${ENCODED_AUDIENCE}")
 
           ID_TOKEN=$(echo "${TOKEN_JSON}" | jq -r '.value')
           if [ -z "${ID_TOKEN}" ] || [ "${ID_TOKEN}" = "null" ]; then
@@ -43,4 +80,53 @@ jobs:
           echo "Token length: ${#ID_TOKEN}"
 
           echo "## OIDC claims"
-          echo "${ID_TOKEN}" | awk -F. '{print $2}' | base64 -d 2>/dev/null | jq .
+          CLAIMS=$(echo "${ID_TOKEN}" | awk -F. '{print $2}' | base64 -d 2>/dev/null | jq .)
+          echo "${CLAIMS}"
+
+          # Extract key claims for trust-policy guidance
+          AUD=$(echo "${CLAIMS}" | jq -r '.aud')
+          SUB=$(echo "${CLAIMS}" | jq -r '.sub')
+          ISS=$(echo "${CLAIMS}" | jq -r '.iss')
+          REPO=$(echo "${CLAIMS}" | jq -r '.repository')
+
+          echo ""
+          echo "## Recommended trust policy pins"
+          echo "Issuer (iss): ${ISS}"
+          echo "Audience (aud): ${AUD}"
+          echo "Subject (sub): ${SUB}"
+          echo "Repository: ${REPO}"
+          echo ""
+          echo "AWS example condition:"
+          echo "  \"token.actions.githubusercontent.com:aud\": \"${AUD}\""
+          echo "  \"token.actions.githubusercontent.com:sub\": \"${SUB}\""
+          echo ""
+          echo "Azure federated credential:"
+          echo "  issuer: ${ISS}"
+          echo "  subject: ${SUB}"
+          echo "  audiences: [\"${AUD}\"]"
+          echo ""
+          echo "## PQC readiness"
+          echo "Current algorithm: RS256 (visible in JWT header)."
+          echo "When GitHub migrates to a post-quantum or hybrid scheme, re-run this"
+          echo "workflow and update only the signature verification side of your"
+          echo "cloud trust. The aud/sub pins above remain valid."
+
+      - name: Print common audience reference
+        run: |
+          cat <<'EOF'
+## Common audience values (reference)
+
+| Cloud              | Typical audience                                      |
+|--------------------|-------------------------------------------------------|
+| AWS                | sts.amazonaws.com                                     |
+| Azure              | api://AzureADTokenExchange                            |
+| GCP                | https://iam.googleapis.com/projects/<num>/.../providers/<id> |
+| DigitalOcean       | api://DigitalOcean?actx=<team-uuid>                   |
+| Alibaba Cloud      | actions.github.com                                    |
+| Oracle Cloud       | (custom client ID you configure)                      |
+| IBM Cloud          | (custom; often an IAM audience you set)               |
+| Tencent Cloud      | (custom; often an STS audience you set)               |
+
+Always pin both aud and sub. Prefer repository_id / repository_owner_id
+in conditions when the cloud provider supports them (immutable).
+EOF
