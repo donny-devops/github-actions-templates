@@ -1,20 +1,10 @@
 name: OIDC Claims Hardened
 
-# Secure, compliant, PQC-ready OIDC token inspector.
-# Validates the exact aud + sub claims you will pin in cloud trust policies.
-#
-# Current signing: RS256. GitHub has not yet published a post-quantum algorithm
-# for token.actions.githubusercontent.com. Audience and subject pinning remain
-# valid when the signature scheme changes (hybrid or pure PQC). Re-run after any
-# algorithm migration and update only the verification side.
-#
-# Least privilege: id-token: write is granted only on the job that requests the token.
-
 on:
   workflow_dispatch:
     inputs:
       audience:
-        description: Audience (aud claim)
+        description: Audience to request (aud claim)
         required: false
         default: sts.amazonaws.com
         type: string
@@ -27,14 +17,13 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - name: Request OIDC JWT and extract claims
+      - name: Request OIDC JWT
         env:
           AUDIENCE: ${{ inputs.audience || 'sts.amazonaws.com' }}
         run: |
           set -euo pipefail
-
           echo "Issuer: https://token.actions.githubusercontent.com"
-          echo "Requesting audience: ${AUDIENCE}"
+          echo "Audience: ${AUDIENCE}"
 
           ENCODED_AUDIENCE=$(jq -rn --arg a "${AUDIENCE}" '$a | @uri')
 
@@ -46,7 +35,6 @@ jobs:
           ID_TOKEN=$(echo "${TOKEN_JSON}" | jq -r '.value')
           if [ -z "${ID_TOKEN}" ] || [ "${ID_TOKEN}" = "null" ]; then
             echo "Failed to obtain OIDC token"
-            echo "${TOKEN_JSON}"
             exit 1
           fi
 
@@ -60,58 +48,13 @@ jobs:
           AUD=$(echo "${CLAIMS}" | jq -r '.aud')
           SUB=$(echo "${CLAIMS}" | jq -r '.sub')
           ISS=$(echo "${CLAIMS}" | jq -r '.iss')
-          REPO=$(echo "${CLAIMS}" | jq -r '.repository')
-          REPO_ID=$(echo "${CLAIMS}" | jq -r '.repository_id')
-          OWNER_ID=$(echo "${CLAIMS}" | jq -r '.repository_owner_id')
 
           echo ""
           echo "## Recommended trust policy pins"
-          echo "Issuer (iss): ${ISS}"
-          echo "Audience (aud): ${AUD}"
-          echo "Subject (sub): ${SUB}"
-          echo "Repository: ${REPO}"
-          echo "Repository ID: ${REPO_ID}"
-          echo "Owner ID: ${OWNER_ID}"
-          echo ""
-          echo "AWS example:"
-          echo "  \"token.actions.githubusercontent.com:aud\": \"${AUD}\""
-          echo "  \"token.actions.githubusercontent.com:sub\": \"${SUB}\""
-          echo ""
-          echo "Azure federated credential:"
-          echo "  issuer: ${ISS}"
-          echo "  subject: ${SUB}"
-          echo "  audiences: [\"${AUD}\"]"
+          echo "Issuer: ${ISS}"
+          echo "Audience: ${AUD}"
+          echo "Subject: ${SUB}"
           echo ""
           echo "## PQC readiness"
-          echo "Current algorithm: RS256 (JWT header)."
-          echo "When GitHub migrates to a post-quantum or hybrid scheme, re-run this"
-          echo "workflow and update only the signature verification side of your"
-          echo "cloud trust. The aud/sub pins above remain valid."
-          echo "Prefer repository_id and repository_owner_id in conditions when supported."
-
-      - name: Print common audience and subject reference
-        run: |
-          cat <<'EOF'
-## Common audience values
-
-| Cloud              | Typical audience                                      |
-|--------------------|-------------------------------------------------------|
-| AWS                | sts.amazonaws.com                                     |
-| Azure              | api://AzureADTokenExchange                            |
-| GCP                | https://iam.googleapis.com/projects/<num>/.../providers/<id> |
-| DigitalOcean       | api://DigitalOcean?actx=<team-uuid>                   |
-| Alibaba Cloud      | actions.github.com                                    |
-| Oracle Cloud       | (custom client ID you configure)                      |
-| IBM Cloud          | (custom; often an IAM audience you set)               |
-| Tencent Cloud      | (custom; often an STS audience you set)               |
-
-## Subject formats
-
-- ref:            repo:OWNER/REPO:ref:refs/heads/BRANCH
-- environment:    repo:OWNER/REPO:environment:ENV_NAME
-- tag:            repo:OWNER/REPO:ref:refs/tags/TAG
-- pull_request:   repo:OWNER/REPO:pull_request
-
-Always pin both aud and sub. Prefer immutable IDs (repository_id, repository_owner_id)
-when the cloud provider supports them.
-EOF
+          echo "Current algorithm: RS256."
+          echo "aud/sub pins remain valid across any future signature algorithm change."
