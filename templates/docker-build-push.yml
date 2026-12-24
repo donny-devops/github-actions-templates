@@ -44,6 +44,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up QEMU (multi-platform builds)
         uses: docker/setup-qemu-action@v3
@@ -105,7 +107,9 @@ jobs:
           sbom: true
 
       - name: Image digest
-        run: echo "Pushed image digest ${{ steps.build.outputs.digest }}"
+        env:
+          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+        run: echo "Pushed image digest ${IMAGE_DIGEST}"
 
   scan:
     name: Trivy — image vulnerability scan

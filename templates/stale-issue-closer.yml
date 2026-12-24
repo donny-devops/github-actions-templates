@@ -72,11 +72,16 @@ jobs:
     if: always()
     steps:
       - name: Job summary
+        env:
+          DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
+          JOB_RESULT: ${{ needs.stale-issues.result }}
         run: |
-          echo "## Stale Issue Closer Run" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "- **Dry run**: ${{ github.event.inputs.dry_run || 'false' }}" >> $GITHUB_STEP_SUMMARY
-          echo "- **Triggered by**: ${{ github.event_name }}" >> $GITHUB_STEP_SUMMARY
-          echo "- **Status**: ${{ needs.stale-issues.result }}" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "Review the [action logs](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}) for a full list of issues and PRs processed." >> $GITHUB_STEP_SUMMARY
+          {
+            echo "## Stale Issue Closer Run"
+            echo ""
+            echo "- **Dry run**: ${DRY_RUN}"
+            echo "- **Triggered by**: ${GITHUB_EVENT_NAME}"
+            echo "- **Status**: ${JOB_RESULT}"
+            echo ""
+            echo "Review the [action logs](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}) for a full list of issues and PRs processed."
+          } >> "$GITHUB_STEP_SUMMARY"
