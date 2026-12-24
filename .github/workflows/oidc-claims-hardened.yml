@@ -1,0 +1,50 @@
+name: OIDC Claims Hardened
+
+on:
+  workflow_dispatch:
+    inputs:
+      audience:
+        description: Audience to request (aud claim)
+        required: false
+        default: sts.amazonaws.com
+        type: string
+
+jobs:
+  oidc:
+    name: Request OIDC token and print claims
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Request OIDC JWT
+        env:
+          AUDIENCE: ${{ inputs.audience || 'sts.amazonaws.com' }}
+        run: |
+          set -euo pipefail
+          echo "Issuer: https://token.actions.githubusercontent.com"
+          echo "Audience: ${AUDIENCE}"
+
+          ENCODED_AUDIENCE=$(jq -rn --arg a "${AUDIENCE}" '$a | @uri')
+
+          TOKEN_JSON=$(curl -sSf \
+            -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+            -H "Accept: application/json; api-version=2.0" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=${ENCODED_AUDIENCE}")
+
+          ID_TOKEN=$(echo "${TOKEN_JSON}" | jq -r '.value')
+          if [ -z "${ID_TOKEN}" ] || [ "${ID_TOKEN}" = "null" ]; then
+            echo "Failed to obtain OIDC token"
+            exit 1
+          fi
+
+          echo "::add-mask::${ID_TOKEN}"
+          echo "Token length: ${#ID_TOKEN}"
+
+          echo "## OIDC claims"
+          echo "${ID_TOKEN}" | awk -F. '{print $2}' | base64 -d 2>/dev/null | jq .
+
+          echo ""
+          echo "## PQC readiness"
+          echo "Current algorithm: RS256."
+          echo "aud/sub pins remain valid across any future signature algorithm change."
