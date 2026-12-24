@@ -1,40 +1,18 @@
 name: OIDC Token Claims
 
-# Secure, compliant, PQC-ready OIDC token inspector for GitHub Actions.
-# Use this to validate the exact aud + sub claims you will pin in cloud trust policies.
-#
-# Current signing: RS256 (RSA-SHA256). GitHub has not yet published a post-quantum
-# algorithm for token.actions.githubusercontent.com. This workflow is structured so
-# that audience/subject pinning remains valid when GitHub migrates to a hybrid or
-# pure PQC signature scheme (e.g., ML-DSA + RS256). Re-run after any algorithm
-# change and update only the signature verification side; the claim conditions stay.
-#
-# Least privilege: id-token: write is granted only on the job that requests the token.
-
 on:
   workflow_dispatch:
     inputs:
       audience:
-        description: Audience (aud claim)
+        description: Audience to request (aud claim)
         required: false
         default: sts.amazonaws.com
-        type: string
-      environment_name:
-        description: Optional GitHub Environment name (changes sub to :environment:<name>)
-        required: false
         type: string
       subject_mode:
         description: Subject formation mode (informational)
         required: false
         default: ref
-        type: choice
-        options:
-          - ref
-          - environment
-          - tag
-          - pull_request
-
-permissions: read-all
+        type: string
 
 jobs:
   oidc:
@@ -48,18 +26,13 @@ jobs:
         env:
           AUDIENCE: ${{ inputs.audience || 'sts.amazonaws.com' }}
           SUBJECT_MODE: ${{ inputs.subject_mode }}
-          GITHUB_ENV_NAME: ${{ inputs.environment_name }}
         run: |
           set -euo pipefail
 
           echo "Issuer: https://token.actions.githubusercontent.com"
           echo "Requesting audience: ${AUDIENCE}"
           echo "Subject mode: ${SUBJECT_MODE}"
-          if [ -n "${GITHUB_ENV_NAME}" ]; then
-            echo "Environment: ${GITHUB_ENV_NAME}"
-          fi
 
-          # URL-encode the audience so reserved characters are safe
           ENCODED_AUDIENCE=$(jq -rn --arg a "${AUDIENCE}" '$a | @uri')
 
           TOKEN_JSON=$(curl -sSf \
@@ -74,7 +47,6 @@ jobs:
             exit 1
           fi
 
-          # Mask the raw JWT so it is not leaked in logs
           echo "::add-mask::${ID_TOKEN}"
           echo "Token length: ${#ID_TOKEN}"
 
@@ -82,7 +54,6 @@ jobs:
           CLAIMS=$(echo "${ID_TOKEN}" | awk -F. '{print $2}' | base64 -d 2>/dev/null | jq .)
           echo "${CLAIMS}"
 
-          # Extract key claims for trust-policy guidance
           AUD=$(echo "${CLAIMS}" | jq -r '.aud')
           SUB=$(echo "${CLAIMS}" | jq -r '.sub')
           ISS=$(echo "${CLAIMS}" | jq -r '.iss')
@@ -95,25 +66,16 @@ jobs:
           echo "Subject (sub): ${SUB}"
           echo "Repository: ${REPO}"
           echo ""
-          echo "AWS example condition:"
-          echo "  \"token.actions.githubusercontent.com:aud\": \"${AUD}\""
-          echo "  \"token.actions.githubusercontent.com:sub\": \"${SUB}\""
-          echo ""
-          echo "Azure federated credential:"
-          echo "  issuer: ${ISS}"
-          echo "  subject: ${SUB}"
-          echo "  audiences: [\"${AUD}\"]"
-          echo ""
           echo "## PQC readiness"
-          echo "Current algorithm: RS256 (visible in JWT header)."
+          echo "Current algorithm: RS256."
           echo "When GitHub migrates to a post-quantum or hybrid scheme, re-run this"
-          echo "workflow and update only the signature verification side of your"
-          echo "cloud trust. The aud/sub pins above remain valid."
+          echo "workflow and update only the signature verification side."
+          echo "The aud/sub pins above remain valid."
 
       - name: Print common audience reference
         run: |
           cat <<'EOF'
-## Common audience values (reference)
+## Common audience values
 
 | Cloud              | Typical audience                                      |
 |--------------------|-------------------------------------------------------|
@@ -127,7 +89,7 @@ jobs:
 | Tencent Cloud      | (custom; often an STS audience you set)               |
 
 Always pin both aud and sub. Prefer repository_id / repository_owner_id
-in conditions when the cloud provider supports them (immutable).
+when the cloud provider supports them (immutable).
 
 Subject formats:
 - ref:            repo:OWNER/REPO:ref:refs/heads/BRANCH
